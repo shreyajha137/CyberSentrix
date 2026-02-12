@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CyberSentrix | AI Threat Intelligence</title>
+
+<style>
+* {
+    box-sizing: border-box;
+    font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+}
+
+body {
+    margin: 0;
+    background: linear-gradient(135deg, #020617, #020617);
+    color: #e5e7eb;
+}
+
+header {
+    padding: 25px;
+    text-align: center;
+    border-bottom: 1px solid #1e293b;
+}
+
+header h1 {
+    margin: 0;
+    font-size: 34px;
+    color: #38bdf8;
+}
+
+header p {
+    margin-top: 8px;
+    color: #94a3b8;
+}
+
+.container {
+    max-width: 1000px;
+    margin: 40px auto;
+    padding: 0 20px;
+}
+
+.card {
+    background: #020617;
+    border: 1px solid #1e293b;
+    border-radius: 14px;
+    padding: 30px;
+    margin-bottom: 35px;
+    box-shadow: 0 0 30px rgba(56,189,248,0.12);
+}
+
+.card h2 {
+    margin-top: 0;
+    color: #22d3ee;
+}
+
+input[type="file"],
+input[type="text"] {
+    width: 100%;
+    padding: 14px;
+    margin-top: 10px;
+    border-radius: 8px;
+    border: 1px solid #38bdf8;
+    background: transparent;
+    color: white;
+    font-size: 16px;
+}
+
+button {
+    margin-top: 18px;
+    width: 100%;
+    padding: 14px;
+    border-radius: 8px;
+    border: none;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+    background: linear-gradient(90deg, #22d3ee, #38bdf8);
+    color: #020617;
+}
+
+button:hover {
+    opacity: 0.9;
+}
+
+.result {
+    margin-top: 20px;
+    padding: 16px;
+    border-left: 4px solid #38bdf8;
+    background: rgba(56,189,248,0.08);
+    border-radius: 6px;
+}
+
+.result span {
+    font-weight: bold;
+    color: #38bdf8;
+}
+
+.progress-container {
+    margin-top: 10px;
+    background: #1e293b;
+    border-radius: 8px;
+    height: 18px;
+    overflow: hidden;
+}
+
+.progress-bar {
+    height: 100%;
+    background: linear-gradient(90deg, #22d3ee, #38bdf8);
+    width: 0%;
+    transition: width 0.5s ease;
+}
+
+footer {
+    text-align: center;
+    padding: 20px;
+    color: #64748b;
+    font-size: 14px;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <h1>CyberSentrix</h1>
+    <p>AI-Powered Scam & URL Threat Intelligence Platform</p>
+</header>
+
+<div class="container">
+
+    <!-- MESSAGE ANALYSIS -->
+    <div class="card">
+        <h2>📄 Message & Document Analysis</h2>
+        <p>Upload an email, message, or document to check for scam or fraud indicators.</p>
+
+        <form action="/analyze-message" method="post" enctype="multipart/form-data">
+         <input type="file" name="file" accept=".txt,.pdf,.doc,.docx" required>
+         <button type="submit">Check Document</button>
+
+</form>
+        {% if message %}
+<div class="result">
+    <span>Analysis Result:</span><br>
+    {{ message }}
+
+    <br><br>
+    <span>Risk Score:</span> {{ risk_score }}%
+
+    <div class="progress-container">
+        <div class="progress-bar" id="msgBar"></div>
+    </div>
+</div>
+
+<script>
+    document.getElementById("msgBar").style.width = "{{ risk_score }}%";
+</script>
+{% endif %}
+    </div>
+
+    <!-- URL ANALYSIS -->
+    <div class="card">
+        <h2>🌐 URL Risk Assessment</h2>
+        <p>Enter a website URL to evaluate potential phishing or malware threats.</p>
+
+        <form action="/analyze-url" method="post">
+            <input type="text" name="url" placeholder="https://example.com" required>
+            <button type="submit">Assess URL</button>
+        </form>
+
+        {% if predicted_class %}
+<div class="result">
+    <span>URL:</span> {{ input_url }}<br>
+    <span>Risk Level:</span> {{ predicted_class }}%
+
+    <div class="progress-container">
+        <div class="progress-bar" id="urlBar"></div>
+    </div>
+</div>
+
+<script>
+    document.getElementById("urlBar").style.width = "{{ predicted_class }}%";
+</script>
+{% endif %}
+    </div>
+
+</div>
+
+<footer>
+    CyberSentrix © 2026 | AI for Cyber Defense
+</footer>
+
+</body>
+</html>
