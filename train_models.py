@@ -1,129 +1,74 @@
-import pandas as pd
-import numpy as np
-import re
-import string
 import joblib
-import nltk
-
-from nltk.corpus import stopwords
-from nltk.stem import PorterStemmer
-from sklearn.model_selection import train_test_split
+import numpy as np
+import os
+import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import accuracy_score
-from xgboost import XGBClassifier
+from sklearn.metrics import classification_report
+from sklearn.model_selection import GroupShuffleSplit, train_test_split
+from sklearn.pipeline import make_pipeline, make_union
 
-nltk.download('stopwords')
+from features import normalize
 
-# MESSAGE MODEL TRAINING
-
-spam_df = pd.read_csv("spam.csv", encoding="latin-1")
-spam_df = spam_df[['v1', 'v2']]
-spam_df.columns = ['label', 'message']
-spam_df['label'] = spam_df['label'].map({'ham': 0, 'spam': 1})
-
-stemmer = PorterStemmer()
-stop_words = set(stopwords.words('english'))
-
-def preprocess_text(text):
-    text = text.lower()
-    text = re.sub(r'\d+', '', text)
-    text = text.translate(str.maketrans('', '', string.punctuation))
-    words = text.split()
-    words = [stemmer.stem(word) for word in words if word not in stop_words]
-    return " ".join(words)
-
-spam_df['cleaned'] = spam_df['message'].apply(preprocess_text)
-
-tfidf = TfidfVectorizer(max_features=5000, ngram_range=(1,2))
-X_text = tfidf.fit_transform(spam_df['cleaned'])
-y_text = spam_df['label']
-
-X_train, X_test, y_train, y_test = train_test_split(
-    X_text, y_text, test_size=0.2, random_state=42
-)
-
-msg_model = LogisticRegression(max_iter=1000)
-msg_model.fit(X_train, y_train)
-
-print("Message Model Accuracy:", accuracy_score(y_test, msg_model.predict(X_test)))
-
-joblib.dump(msg_model, "models/message_model.pkl")
-joblib.dump(tfidf, "models/tfidf_vectorizer.pkl")
+os.makedirs("models", exist_ok=True)
 
 
+# ---------- MESSAGE MODEL ----------
+def message_model():
+    return make_pipeline(
+        make_union(
+            TfidfVectorizer(ngram_range=(1, 2), min_df=2, sublinear_tf=True),
+            TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5),
+                            min_df=2, sublinear_tf=True),
+        ),
+        LogisticRegression(C=10, max_iter=3000, class_weight="balanced"),
+    )
 
-# URL MODEL TRAINING (XGBoost)
 
-from urllib.parse import urlparse
+spam = pd.read_csv("spam.csv", encoding="latin-1")[["v1", "v2"]]
+spam = spam.drop_duplicates("v2")
+X, y = spam["v2"], (spam["v1"] == "spam").astype(int)
+X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.2,
+                                          stratify=y, random_state=42)
+print("MESSAGE MODEL")
+print(classification_report(y_te, message_model().fit(X_tr, y_tr).predict(X_te)))
+# final model uses all the data
+joblib.dump(message_model().fit(X, y), "models/message_model.pkl", compress=3)
 
-url_df = pd.read_csv("malicious_phish.csv")
 
-# Convert label
-url_df['type'] = url_df['type'].map({
-    'benign': 0,
-    'phishing': 1,
-    'malware': 1,
-    'defacement': 1
-})
+# ---------- URL MODEL ----------
+def url_model(data):
+    # Also learn every benign site's plain homepage as benign
+    hosts = data.loc[data.y == 0, "host"].drop_duplicates()
+    urls = pd.concat([data.url, hosts])
+    labels = np.concatenate([data.y.values, np.zeros(len(hosts), dtype=int)])
+    model = make_pipeline(
+        TfidfVectorizer(preprocessor=normalize, analyzer="char",
+                        ngram_range=(3, 5), min_df=5, max_features=200_000,
+                        sublinear_tf=True, dtype=np.float32),
+        LogisticRegression(C=5, class_weight="balanced", solver="liblinear"),
+    )
+    return model.fit(urls, labels)
 
-def extract_features(url):
-    parsed = urlparse(url)
 
-    features = []
+def site(host):
+    """Approximate registered domain, so one site never lands in both splits."""
+    parts = host.split(":")[0].split(".")
+    if all(p.isdigit() for p in parts):
+        return host
+    n = 3 if len(parts) > 2 and parts[-2] in ("co", "com", "org", "net", "gov", "ac", "edu") else 2
+    return ".".join(parts[-n:])
 
-    # Length features
-    features.append(len(url))
-    features.append(len(parsed.netloc))
-    features.append(len(parsed.path))
 
-    # Special character counts
-    features.append(url.count('.'))
-    features.append(url.count('-'))
-    features.append(url.count('@'))
-    features.append(url.count('?'))
-    features.append(url.count('%'))
-    features.append(url.count('='))
-    features.append(url.count('_'))
-    features.append(url.count('&'))
+df = pd.read_csv("malicious_phish.csv").dropna()
+df["y"] = (df["type"] != "benign").astype(int)
+df["key"] = df["url"].map(normalize)
+df = df.drop_duplicates("key")
+df["host"] = df["key"].str.split(r"[/?#]", n=1, regex=True).str[0]
 
-    # HTTPS check
-    features.append(1 if parsed.scheme == "https" else 0)
-
-    # IP address detection
-    features.append(1 if re.match(r"^\d+\.\d+\.\d+\.\d+$", parsed.netloc) else 0)
-
-    # Digit in domain
-    features.append(1 if re.search(r"\d", parsed.netloc) else 0)
-
-    # Suspicious keywords
-    suspicious_words = ["login", "verify", "secure", "account", "update", "bank", "free"]
-    features.append(1 if any(word in url.lower() for word in suspicious_words) else 0)
-
-    return features
-
-# Drop missing labels
-url_df = url_df.dropna()
-
-X_url = np.array(url_df['url'].apply(extract_features).tolist())
-y_url = url_df['type']
-
-X_train_u, X_test_u, y_train_u, y_test_u = train_test_split(
-    X_url, y_url, test_size=0.2, random_state=42
-)
-
-# Better XGBoost config
-url_model = XGBClassifier(
-    n_estimators=200,
-    max_depth=6,
-    learning_rate=0.1,
-    scale_pos_weight = len(y_train_u[y_train_u==0]) / len(y_train_u[y_train_u==1]),
-    use_label_encoder=False,
-    eval_metric='logloss'
-)
-
-url_model.fit(X_train_u, y_train_u)
-
-print("URL Model Accuracy:", accuracy_score(y_test_u, url_model.predict(X_test_u)))
-
-joblib.dump(url_model, "models/url_model.pkl")
+train_i, test_i = next(GroupShuffleSplit(1, test_size=0.2, random_state=42)
+                       .split(df, groups=df["host"].map(site)))
+train, test = df.iloc[train_i], df.iloc[test_i]
+print("URL MODEL (tested on websites not seen in training)")
+print(classification_report(test.y, url_model(train).predict(test.url), digits=3))
+joblib.dump(url_model(df), "models/url_model.pkl", compress=3)

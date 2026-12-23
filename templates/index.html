@@ -135,7 +135,7 @@ footer {
         <p>Upload an email, message, or document to check for scam or fraud indicators.</p>
 
         <form action="/analyze-message" method="post" enctype="multipart/form-data">
-         <input type="file" name="file" accept=".txt,.pdf,.doc,.docx" required>
+         <input type="file" name="file" accept=".txt" required>
          <button type="submit">Check Document</button>
 
 </form>
@@ -145,7 +145,7 @@ footer {
     {{ message }}
 
     <br><br>
-    <span>Risk Score:</span> {{ risk_score }}%
+    {% if risk_score is defined %}<span>Risk Score:</span> {{ risk_score }}%{% endif %}
 
     <div class="progress-container">
         <div class="progress-bar" id="msgBar"></div>
@@ -153,7 +153,7 @@ footer {
 </div>
 
 <script>
-    document.getElementById("msgBar").style.width = "{{ risk_score }}%";
+    document.getElementById("msgBar").style.width = "{{ risk_score|default(0) }}%";
 </script>
 {% endif %}
     </div>
@@ -171,7 +171,8 @@ footer {
         {% if predicted_class %}
 <div class="result">
     <span>URL:</span> {{ input_url }}<br>
-    <span>Risk Level:</span> {{ predicted_class }}%
+    <span>Risk Level:</span> {{ predicted_class }}
+    {% if url_risk_score is defined %}<br><span>Risk Score:</span> {{ url_risk_score }}%{% endif %}
 
     <div class="progress-container">
         <div class="progress-bar" id="urlBar"></div>
@@ -179,7 +180,7 @@ footer {
 </div>
 
 <script>
-    document.getElementById("urlBar").style.width = "{{ predicted_class }}%";
+    document.getElementById("urlBar").style.width = "{{ url_risk_score|default(0) }}%";
 </script>
 {% endif %}
     </div>
